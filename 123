@@ -1,0 +1,233 @@
+# In terminal
+npx nuxi init buildertrend-crm
+cd buildertrend-crm
+npm install
+npm install vuetify@^3.0.0 sass sass-loader@^12.0.0 -D
+npm install @pinia/nuxt
+// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['@pinia/nuxt'],
+  css: ['vuetify/styles'],
+  build: {
+    transpile: ['vuetify']
+  },
+})
+// plugins/vuetify.ts
+import { createVuetify } from 'vuetify'
+import * as components from 'vuetify/components'
+import * as directives from 'vuetify/directives'
+import 'vuetify/styles'
+
+export default defineNuxtPlugin((nuxtApp) => {
+  const vuetify = createVuetify({
+    components,
+    directives,
+  })
+  nuxtApp.vueApp.use(vuetify)
+})
+<template>
+  <v-app>
+    <NuxtPage />
+  </v-app>
+</template>
+<template>
+  <v-app>
+    <v-navigation-drawer app permanent>
+      <v-list>
+        <v-list-item title="Buildertrend CRM" subtitle="Dashboard" />
+        <v-divider />
+        <v-list-item to="/dashboard" title="Home" link />
+        <v-list-item to="/dashboard/projects" title="Projects" link />
+      </v-list>
+    </v-navigation-drawer>
+
+    <v-app-bar app>
+      <v-app-bar-title>Dashboard</v-app-bar-title>
+      <v-spacer />
+      <v-btn icon @click="logout">
+        <v-icon>mdi-logout</v-icon>
+      </v-btn>
+    </v-app-bar>
+
+    <v-main>
+      <NuxtPage />
+    </v-main>
+  </v-app>
+</template>
+
+<script setup>
+import { useAuthStore } from '@/stores/auth'
+const auth = useAuthStore()
+const logout = () => {
+  auth.logout()
+  navigateTo('/')
+}
+</script>
+<template>
+  <v-container>
+    <v-card class="mx-auto mt-10" max-width="400">
+      <v-card-title>Login</v-card-title>
+      <v-card-text>
+        <v-form @submit.prevent="login">
+          <v-text-field v-model="email" label="Email" />
+          <v-text-field v-model="password" type="password" label="Password" />
+          <v-btn type="submit" color="primary">Login</v-btn>
+        </v-form>
+      </v-card-text>
+    </v-card>
+  </v-container>
+</template>
+
+<script setup>
+import { useAuthStore } from '@/stores/auth'
+const auth = useAuthStore()
+const email = ref('')
+const password = ref('')
+function login() {
+  const ok = auth.login(email.value, password.value)
+  if (ok) navigateTo('/dashboard')
+  else alert('Invalid login')
+}
+definePageMeta({
+  middleware: () => {
+    const auth = useAuthStore()
+    if (auth.isAuthenticated()) return navigateTo('/dashboard')
+  }
+})
+</script>
+<template>
+  <v-container>
+    <h1>Welcome to your dashboard</h1>
+  </v-container>
+</template>
+
+<script setup>
+definePageMeta({
+  layout: 'dashboard',
+  middleware: 'auth'
+})
+</script>
+<template>
+  <v-container>
+    <v-btn color="primary" @click="dialog = true">Add Project</v-btn>
+
+    <v-data-table :items="store.projects" :headers="headers" class="mt-4">
+      <template #item.actions="{ item }">
+        <v-btn icon @click="edit(item)">
+          <v-icon>mdi-pencil</v-icon>
+        </v-btn>
+        <v-btn icon @click="store.deleteProject(item.id)">
+          <v-icon>mdi-delete</v-icon>
+        </v-btn>
+      </template>
+    </v-data-table>
+
+    <v-dialog v-model="dialog" max-width="500">
+      <v-card>
+        <v-card-title>{{ form.id ? 'Edit' : 'Add' }} Project</v-card-title>
+        <v-card-text>
+          <v-form @submit.prevent="save">
+            <v-text-field v-model="form.name" label="Project Name" />
+            <v-text-field v-model="form.client" label="Client" />
+            <v-select
+              v-model="form.status"
+              :items="['Planning', 'In Progress', 'Completed']"
+              label="Status"
+            />
+          </v-form>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn color="primary" @click="save">Save</v-btn>
+          <v-btn @click="close">Cancel</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+  </v-container>
+</template>
+
+<script setup>
+import { useProjectStore } from '@/stores/projects'
+definePageMeta({ layout: 'dashboard', middleware: 'auth' })
+
+const store = useProjectStore()
+const dialog = ref(false)
+const form = ref({ id: null, name: '', client: '', status: 'Planning' })
+const headers = [
+  { title: 'Name', key: 'name' },
+  { title: 'Client', key: 'client' },
+  { title: 'Status', key: 'status' },
+  { title: 'Actions', key: 'actions', sortable: false }
+]
+
+function save() {
+  if (form.value.id) {
+    store.updateProject(form.value.id, form.value)
+  } else {
+    store.addProject({ ...form.value })
+  }
+  close()
+}
+function edit(p) {
+  form.value = { ...p }
+  dialog.value = true
+}
+function close() {
+  form.value = { id: null, name: '', client: '', status: 'Planning' }
+  dialog.value = false
+}
+</script>
+import { defineStore } from 'pinia'
+
+export const useAuthStore = defineStore('auth', {
+  state: () => ({
+    user: null as null | { email: string },
+    token: null as null | string
+  }),
+  actions: {
+    login(email: string, password: string) {
+      if (email === 'admin@demo.com' && password === 'password') {
+        this.user = { email }
+        this.token = 'demo-token'
+        return true
+      }
+      return false
+    },
+    register(email: string, password: string) {
+      this.user = { email }
+      this.token = 'demo-token'
+    },
+    logout() {
+      this.user = null
+      this.token = null
+    },
+    isAuthenticated() {
+      return !!this.token
+    }
+  }
+})
+import { defineStore } from 'pinia'
+
+export const useProjectStore = defineStore('projects', {
+  state: () => ({
+    projects: [] as Array<{ id: number, name: string, client: string, status: string }>
+  }),
+  actions: {
+    addProject(project) {
+      const id = Date.now()
+      this.projects.push({ id, ...project })
+    },
+    updateProject(id, updated) {
+      const index = this.projects.findIndex(p => p.id === id)
+      if (index !== -1) this.projects[index] = { id, ...updated }
+    },
+    deleteProject(id) {
+      this.projects = this.projects.filter(p => p.id !== id)
+    }
+  }
+})
+export default defineNuxtRouteMiddleware(() => {
+  const auth = useAuthStore()
+  if (!auth.isAuthenticated()) return navigateTo('/')
+})
+
